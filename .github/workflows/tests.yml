@@ -1,0 +1,17 @@
+name: Offline engine tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/tests.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 -m unittest discover -s engine -v
+      - run: python3 -m compileall -q engine
