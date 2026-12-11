@@ -1,0 +1,24 @@
+{
+  "brand": "personal",
+  "country": "BR",
+  "dailyLeadTarget": 30,
+  "monthlyBudgetBRL": 0,
+  "segments": [
+    "clinicas",
+    "eventos",
+    "estetica",
+    "imobiliarias",
+    "servicos",
+    "academias",
+    "restaurantes",
+    "todos"
+  ],
+  "channels": [
+    "email",
+    "whatsapp",
+    "linkedin",
+    "instagram"
+  ],
+  "mode": "simulation",
+  "sendingEnabled": false
+}
