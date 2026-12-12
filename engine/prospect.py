@@ -1,5 +1,6 @@
 import argparse, json, urllib.request, urllib.parse, ipaddress, socket, re, time, urllib.error
 from html.parser import HTMLParser
+from discovery import candidates
 
 TAGS={'clinicas':'amenity~"clinic|doctors|dentist"','eventos':'amenity~"events_venue|conference_centre"','estetica':'shop~"beauty|hairdresser"','imobiliarias':'office="estate_agent"','servicos':'office~"company|consulting"','academias':'leisure="fitness_centre"','restaurantes':'amenity="restaurant"'}
 def fetch(url, data=None):
@@ -25,7 +26,8 @@ def discover(bbox,segment):
         t=e.get('tags',{}); name=t.get('name','').strip()
         if not name or name.casefold() in seen: continue
         seen.add(name.casefold())
-        yield {'company':name,'segment':segment,'website':t.get('website') or t.get('contact:website'),'source_url':'https://www.openstreetmap.org/'+e['type']+'/'+str(e['id'])}
+        source='https://www.openstreetmap.org/'+e['type']+'/'+str(e['id'])
+        yield {'company':name,'segment':segment,'website':None,'source_url':source,'website_candidates':candidates(name,[e],source)}
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.title=False; self.viewport=False; self.description=False; self.h1=False
