@@ -1,0 +1,36 @@
+name: Prospecting manual
+on:
+  workflow_dispatch:
+    inputs:
+      segment:
+        type: choice
+        options: [clinicas, eventos, estetica, imobiliarias, servicos, academias, restaurantes]
+        default: clinicas
+      write:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: prospect-write
+  cancel-in-progress: false
+jobs:
+  prospect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify credentials and run
+        env:
+          PROSPECT_EMAIL: ${{ secrets.PROSPECT_EMAIL }}
+          PROSPECT_PASSWORD: ${{ secrets.PROSPECT_PASSWORD }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SEGMENT: ${{ inputs.segment }}
+          WRITE: ${{ inputs.write }}
+        run: |
+          set -eu
+          PYTHONPATH=engine python3 -c 'import os; from run import api; assert api("/auth/v1/token?grant_type=password", {"email":os.environ["PROSPECT_EMAIL"],"password":os.environ["PROSPECT_PASSWORD"]}).get("access_token"); print("Authentication OK")'
+          args=()
+          if [ "$WRITE" = true ]; then args+=(--write); fi
+          python3 engine/run.py --bbox -23.34 -51.19 -23.29 -51.13 --segment "$SEGMENT" "${args[@]}" > /tmp/prospect.jsonl
+          echo "Processed records: $(wc -l < /tmp/prospect.jsonl)"
