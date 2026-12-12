@@ -40,8 +40,10 @@ def main():
             q=urllib.parse.urlencode({'source_url':'eq.'+lead['source_url'],'select':'id'})
             if api('/rest/v1/leads?'+q,token=token):continue
         suggestions=lead.pop('website_candidates',[])
+        contacts=lead.pop('contact_candidates',[])
         lead['audit'],lead['score']=audit(lead['website'])
         lead['audit']['website_candidates']=suggestions
+        lead['audit']['contact_candidates']=contacts
         if token:
             try:api('/rest/v1/leads',lead,token)
             except urllib.error.HTTPError as e:
