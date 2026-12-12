@@ -27,7 +27,7 @@ def discover(bbox,segment):
         if not name or name.casefold() in seen: continue
         seen.add(name.casefold())
         source='https://www.openstreetmap.org/'+e['type']+'/'+str(e['id'])
-        yield {'company':name,'segment':segment,'website':None,'source_url':source,'website_candidates':candidates(name,[e],source)}
+        yield {'company':name,'segment':segment,'website':None,'source_url':source,'website_candidates':candidates(name,[e],source),'contact_candidates':[{ 'channel':channel,'value':t[k][:300],'source_url':source,'verified':False} for channel,keys in [('email',('contact:email','email')),('phone',('contact:phone','phone')),('instagram',('contact:instagram','instagram')),('whatsapp',('contact:whatsapp',))] for k in keys if isinstance(t.get(k),str) and t[k].strip()]}
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.title=False; self.viewport=False; self.description=False; self.h1=False
