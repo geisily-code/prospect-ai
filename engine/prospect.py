@@ -1,15 +1,25 @@
-import argparse, json, urllib.request, urllib.parse, ipaddress, socket, re
+import argparse, json, urllib.request, urllib.parse, ipaddress, socket, re, time, urllib.error
 from html.parser import HTMLParser
 
 TAGS={'clinicas':'amenity~"clinic|doctors|dentist"','eventos':'amenity~"events_venue|conference_centre"','estetica':'shop~"beauty|hairdresser"','imobiliarias':'office="estate_agent"','servicos':'office~"company|consulting"','academias':'leisure="fitness_centre"','restaurantes':'amenity="restaurant"'}
 def fetch(url, data=None):
     req=urllib.request.Request(url,data=data,headers={'User-Agent':'ProspectAI/0.1 research prototype'})
-    with urllib.request.urlopen(req,timeout=25) as r:
+    with urllib.request.urlopen(req,timeout=45) as r:
         return r.read(1000000)
 def discover(bbox,segment):
     tags=TAGS[segment]
     q='[out:json][timeout:25];nwr['+tags+']["name"]('+','.join(map(str,bbox))+');out tags 60;'
-    raw=json.loads(fetch('https://overpass-api.de/api/interpreter',urllib.parse.urlencode({'data':q}).encode()))
+    raw=None
+    for attempt in range(2):
+        try:
+            raw=json.loads(fetch('https://overpass-api.de/api/interpreter',urllib.parse.urlencode({'data':q}).encode()))
+            if 'remark' in raw: raise ValueError('Overpass returned incomplete data')
+            break
+        except (OSError, ValueError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code not in (429,502,503,504): raise
+            if attempt==1: raise RuntimeError('Overpass unavailable after two attempts') from exc
+            time.sleep(15)
+    if raw is None: raise RuntimeError('No source response')
     seen=set()
     for e in raw.get('elements',[]):
         t=e.get('tags',{}); name=t.get('name','').strip()
