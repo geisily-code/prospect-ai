@@ -24,7 +24,7 @@ jobs:
       - name: Discover and audit without writing or sending
         env:
           SEGMENT: ${{ inputs.segment || 'clinicas' }}
-        run: python3 engine/run.py --bbox -23.38 -51.22 -23.25 -51.10 --segment "$SEGMENT" > pilot.jsonl
+        run: python3 engine/run.py --bbox -23.34 -51.19 -23.29 -51.13 --segment "$SEGMENT" > pilot.jsonl
       - name: Summarize
         run: |
           python3 -c 'import json,collections; rows=[json.loads(x) for x in open("pilot.jsonl")]; print("Leads:",len(rows)); print(collections.Counter(x["audit"]["status"] for x in rows))'
