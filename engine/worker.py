@@ -1,0 +1,44 @@
+import os, json, urllib.parse, urllib.error, time
+from run import api, audit
+
+def main():
+    token=api('/auth/v1/token?grant_type=password',{'email':os.environ['PROSPECT_EMAIL'],'password':os.environ['PROSPECT_PASSWORD']})['access_token']
+    start=time.monotonic()
+    for _ in range(12):
+        if time.monotonic()-start>100: break
+        jobs=api('/rest/v1/rpc/claim_own_investigation',{},token)
+        if not jobs: break
+        j=jobs[0]; lid=j['lead_id']; step=j['step']
+        state='completed'; result={}
+        try:
+            leads=api('/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'select':'id,website,audit,stage,segment'}),token=token)
+            if not leads or leads[0]['stage'] not in ('new','qualified','drafted'):
+                state='blocked';result={'reason':'lead_ineligible'}
+            else:
+                l=leads[0]; a=l.get('audit') or {}
+                if step=='discovery':
+                    result={'website':l.get('website'),'candidates':a.get('website_candidates',[]),'contacts':a.get('contact_candidates',[])}
+                    if not result['website'] and not result['candidates']:state='blocked'
+                elif step=='crawl':
+                    if l.get('website'):result,score=audit(l['website'])
+                    else:state='blocked';result={'reason':'no_confirmed_website'}
+                elif step=='registry':
+                    state='blocked';result={'reason':'automatic_registry_search_not_configured'}
+                elif step=='diagnostic':
+                    if l.get('website'):result=api('/functions/v1/enrich-lead',{'lead_id':lid,'provider':'pagespeed'},token)
+                    else:state='blocked';result={'reason':'no_confirmed_website'}
+                elif step=='qualification':
+                    result=api('/functions/v1/analyze-lead',{'lead_id':lid},token)
+                elif step=='draft':
+                    rows=api('/rest/v1/ai_analyses?'+urllib.parse.urlencode({'lead_id':'eq.'+lid,'state':'eq.completed','select':'result','order':'created_at.desc','limit':1}),token=token)
+                    body=rows[0]['result'].get('draft') if rows else None
+                    if body:
+                        existing=api('/rest/v1/outreach_drafts?'+urllib.parse.urlencode({'lead_id':'eq.'+lid,'select':'id','limit':1}),token=token)
+                        if not existing:api('/rest/v1/outreach_drafts',{'lead_id':lid,'channel':'email','body':body},token)
+                        result={'draft_available':True}
+                    else:state='blocked';result={'reason':'no_analysis'}
+        except (OSError,ValueError,KeyError) as e:
+            state='pending';result={'reason':type(e).__name__}
+        ok=api('/rest/v1/rpc/finish_own_investigation',{'job_id':j['id'],'expected_attempt':j['attempts'],'outcome':state,'payload':result},token)
+        print(step,state,'recorded' if ok else 'lease_expired')
+if __name__=='__main__':main()
