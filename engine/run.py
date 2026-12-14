@@ -1,7 +1,7 @@
 """Local runner. No outbound commercial messages. Credentials via environment."""
 import os, json, argparse, urllib.request, urllib.parse, urllib.error, ipaddress, socket, http.client, ssl
 from prospect import discover, audit_html, TAGS
-def audit(url):
+def audit(url, company=None):
     if not url: return {'status':'website_unknown'},None
     try:
         u=urllib.parse.urlsplit(url)
@@ -20,7 +20,10 @@ def audit(url):
             if r.status!=200 or 'text/html' not in r.getheader('Content-Type','').lower(): return {'status':'not_audited','http_status':r.status},None
             data=r.read(512001)
             if len(data)>512000:return {'status':'size_limit'},None
-            result=audit_html(data.decode('utf-8',errors='replace')); result['status']='audited';return result,result['score']
+            html=data.decode('utf-8',errors='replace'); result=audit_html(html); result['status']='audited'
+            from web_evidence import extract
+            result['web_evidence']=extract(html,url,company)
+            return result,result['score']
         finally:c.close()
     except (ValueError,OSError,http.client.HTTPException) as e:return {'status':'unavailable','error_type':type(e).__name__},None
 def api(path,body=None,token=None):
