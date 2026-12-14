@@ -1,5 +1,6 @@
 import os, json, urllib.parse, urllib.error, time
 from run import api, audit
+from osm_refresh import refresh
 
 def update_lead(lid, body, token):
     import urllib.request
@@ -18,13 +19,16 @@ def main():
         j=jobs[0]; lid=j['lead_id']; step=j['step']
         state='completed'; result={}
         try:
-            leads=api('/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'select':'id,website,audit,stage,segment'}),token=token)
+            leads=api('/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'select':'id,company,source_url,website,audit,stage,segment'}),token=token)
             if not leads or leads[0]['stage'] not in ('new','qualified','drafted'):
                 state='blocked';result={'reason':'lead_ineligible'}
             else:
                 l=leads[0]; a=l.get('audit') or {}
                 if step=='discovery':
-                    result={'website':l.get('website'),'candidates':a.get('website_candidates',[]),'contacts':a.get('contact_candidates',[])}
+                    fresh=refresh(l.get('source_url'),l['company'])
+                    if fresh and not fresh.get('identity_mismatch'):
+                        a={**a,**fresh};update_lead(lid,{'audit':a},token)
+                    result={'website':l.get('website'),'candidates':a.get('website_candidates',[]),'contacts':a.get('contact_candidates',[]),'identity_mismatch':fresh.get('identity_mismatch',False)}
                     if not result['website'] and not result['candidates']:state='blocked'
                 elif step=='crawl':
                     if l.get('website'):
