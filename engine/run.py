@@ -34,6 +34,7 @@ def main():
     s,w,n,e=a.bbox
     if not(-90<=s<n<=90 and -180<=w<e<=180 and n-s<=.5 and e-w<=.5):p.error('Invalid local bbox')
     token=None
+    if a.write and os.environ.get('PROSPECT_EMAIL','').lower()!='geisily@alunos.utfpr.edu.br':p.error('Use the designated CRM account')
     if a.write:token=api('/auth/v1/token?grant_type=password',{'email':os.environ['PROSPECT_EMAIL'],'password':os.environ['PROSPECT_PASSWORD']})['access_token']
     for lead in list(discover(a.bbox,a.segment))[:30]:
         if token:
@@ -48,6 +49,9 @@ def main():
             try:api('/rest/v1/leads',lead,token)
             except urllib.error.HTTPError as e:
                 if e.code==409:continue
+                if e.code==400:
+                    detail=e.read(4096).decode(errors='replace')
+                    if 'Limite diario de prospeccao atingido' in detail:break
                 raise
         print(json.dumps(lead,ensure_ascii=False))
 if __name__=='__main__':main()
