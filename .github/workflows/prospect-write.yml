@@ -1,5 +1,7 @@
 name: Prospecting manual
 on:
+  schedule:
+    - cron: '0 11 * * *'
   workflow_dispatch:
     inputs:
       segment:
@@ -25,11 +27,15 @@ jobs:
           PROSPECT_EMAIL: ${{ secrets.PROSPECT_EMAIL }}
           PROSPECT_PASSWORD: ${{ secrets.PROSPECT_PASSWORD }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          SEGMENT: ${{ inputs.segment }}
-          WRITE: ${{ inputs.write }}
+          SEGMENT: ${{ inputs.segment || 'clinicas' }}
+          WRITE: ${{ github.event_name == 'schedule' || inputs.write }}
         run: |
           set -eu
           PYTHONPATH=engine python3 -c 'import os; from run import api; assert api("/auth/v1/token?grant_type=password", {"email":os.environ["PROSPECT_EMAIL"],"password":os.environ["PROSPECT_PASSWORD"]}).get("access_token"); print("Authentication OK")'
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            segments=(clinicas eventos estetica imobiliarias servicos academias restaurantes)
+            SEGMENT="${segments[$((10#$(date -u +%u)-1))]}"
+          fi
           args=()
           if [ "$WRITE" = true ]; then args+=(--write); fi
           python3 engine/run.py --bbox -23.34 -51.19 -23.29 -51.13 --segment "$SEGMENT" "${args[@]}" > /tmp/prospect.jsonl
