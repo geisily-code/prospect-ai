@@ -1,7 +1,14 @@
 import os, json, urllib.parse, urllib.error, time
 from run import api, audit
 
+def update_lead(lid, body, token):
+    import urllib.request
+    url='https://dnfefoghcjujyuufywif.supabase.co/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'stage':'in.(new,qualified,drafted)'})
+    req=urllib.request.Request(url,data=json.dumps(body).encode(),method='PATCH',headers={'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'],'Authorization':'Bearer '+token,'Content-Type':'application/json','Prefer':'return=minimal'})
+    with urllib.request.urlopen(req,timeout=20): pass
+
 def main():
+    if os.environ.get('PROSPECT_EMAIL','').lower()!='geisily@alunos.utfpr.edu.br':raise SystemExit('Use designated CRM account')
     token=api('/auth/v1/token?grant_type=password',{'email':os.environ['PROSPECT_EMAIL'],'password':os.environ['PROSPECT_PASSWORD']})['access_token']
     start=time.monotonic()
     for _ in range(12):
@@ -20,7 +27,11 @@ def main():
                     result={'website':l.get('website'),'candidates':a.get('website_candidates',[]),'contacts':a.get('contact_candidates',[])}
                     if not result['website'] and not result['candidates']:state='blocked'
                 elif step=='crawl':
-                    if l.get('website'):result,score=audit(l['website'])
+                    if l.get('website'):
+                        result,score=audit(l['website'])
+                        if result.get('status')=='audited':
+                            update_lead(lid,{'audit':{**a,**result},'score':score},token)
+                        else:state='blocked'
                     else:state='blocked';result={'reason':'no_confirmed_website'}
                 elif step=='registry':
                     state='blocked';result={'reason':'automatic_registry_search_not_configured'}
