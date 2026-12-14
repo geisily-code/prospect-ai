@@ -19,7 +19,7 @@ concurrency:
 jobs:
   prospect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Verify credentials and run
@@ -40,3 +40,10 @@ jobs:
           if [ "$WRITE" = true ]; then args+=(--write); fi
           python3 engine/run.py --bbox -23.34 -51.19 -23.29 -51.13 --segment "$SEGMENT" "${args[@]}" > /tmp/prospect.jsonl
           echo "Processed records: $(wc -l < /tmp/prospect.jsonl)"
+      - name: Process investigation queue
+        if: ${{ github.event_name == 'schedule' || inputs.write }}
+        env:
+          PROSPECT_EMAIL: ${{ secrets.PROSPECT_EMAIL }}
+          PROSPECT_PASSWORD: ${{ secrets.PROSPECT_PASSWORD }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: python3 engine/worker.py
