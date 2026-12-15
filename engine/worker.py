@@ -1,6 +1,7 @@
 import os, json, urllib.parse, urllib.error, time
 from run import api, audit
 from osm_refresh import refresh
+from qualification import qualify
 
 def update_lead(lid, body, token):
     import urllib.request
@@ -32,7 +33,7 @@ def main():
                     if not result['website'] and not result['candidates']:state='blocked'
                 elif step=='crawl':
                     if l.get('website'):
-                        result,score=audit(l['website'])
+                        result,score=audit(l['website'],l['company'])
                         if result.get('status')=='audited':
                             update_lead(lid,{'audit':{**a,**result},'score':score},token)
                         else:state='blocked'
@@ -44,6 +45,9 @@ def main():
                     else:state='blocked';result={'reason':'no_confirmed_website'}
                 elif step=='qualification':
                     result=api('/functions/v1/analyze-lead',{'lead_id':lid},token)
+                    assessment=qualify(l)
+                    update_lead(lid,{'audit':{**a,'qualification':assessment}},token)
+                    result={'analysis':result,'qualification':assessment}
                 elif step=='draft':
                     rows=api('/rest/v1/ai_analyses?'+urllib.parse.urlencode({'lead_id':'eq.'+lid,'state':'eq.completed','select':'result','order':'created_at.desc','limit':1}),token=token)
                     body=rows[0]['result'].get('draft') if rows else None
