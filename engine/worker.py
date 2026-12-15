@@ -2,6 +2,8 @@ import os, json, urllib.parse, urllib.error, time
 from run import api, audit
 from osm_refresh import refresh
 from qualification import qualify
+from multisource import search, corroborate
+from registry_search import lookup
 
 def update_lead(lid, body, token):
     import urllib.request
@@ -20,8 +22,8 @@ def main():
         j=jobs[0]; lid=j['lead_id']; step=j['step']
         state='completed'; result={}
         try:
-            leads=api('/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'select':'id,company,source_url,website,audit,stage,segment'}),token=token)
-            if not leads or leads[0]['stage'] not in ('new','qualified','drafted'):
+            leads=api('/rest/v1/leads?'+urllib.parse.urlencode({'id':'eq.'+lid,'select':'id,company,source_url,website,audit,stage,segment,archived_at'}),token=token)
+            if not leads or leads[0].get('archived_at') or leads[0]['stage'] not in ('new','qualified','drafted'):
                 state='blocked';result={'reason':'lead_ineligible'}
             else:
                 l=leads[0]; a=l.get('audit') or {}
@@ -29,6 +31,12 @@ def main():
                     fresh=refresh(l.get('source_url'),l['company'])
                     if fresh and not fresh.get('identity_mismatch'):
                         a={**a,**fresh};update_lead(lid,{'audit':a},token)
+                    if os.environ.get('ENABLE_PUBLIC_SEARCH')=='1':
+                        city=(a.get('address') or {}).get('addr:city') or 'Londrina'
+                        found=search(l['company'],city)
+                        for key in ('website_candidates','contact_candidates'):
+                            a[key]=(a.get(key,[])+found.get(key,[]))[:20]
+                        update_lead(lid,{'audit':a},token)
                     result={'website':l.get('website'),'candidates':a.get('website_candidates',[]),'contacts':a.get('contact_candidates',[]),'identity_mismatch':fresh.get('identity_mismatch',False)}
                     if not result['website'] and not result['candidates']:state='blocked'
                 elif step=='crawl':
@@ -39,7 +47,13 @@ def main():
                         else:state='blocked'
                     else:state='blocked';result={'reason':'no_confirmed_website'}
                 elif step=='registry':
-                    state='blocked';result={'reason':'automatic_registry_search_not_configured'}
+                    if os.environ.get('ENABLE_REGISTRY_SEARCH')=='1':
+                        city=(a.get('address') or {}).get('addr:city') or 'Londrina'
+                        matches=lookup(l['company'],city)
+                        update_lead(lid,{'audit':{**a,'registry_candidates':matches}},token)
+                        result={'candidates':matches}
+                        if not matches:state='blocked'
+                    else:state='blocked';result={'reason':'registry_search_disabled'}
                 elif step=='diagnostic':
                     if l.get('website'):result=api('/functions/v1/enrich-lead',{'lead_id':lid,'provider':'pagespeed'},token)
                     else:state='blocked';result={'reason':'no_confirmed_website'}
